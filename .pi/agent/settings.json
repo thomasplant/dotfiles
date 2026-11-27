@@ -1,10 +1,9 @@
 {
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.6.1",
   "theme": "gruvbox-light/gruvbox-dark",
   "defaultProvider": "anthropic",
   "defaultModel": "claude-opus-4-8",
   "defaultThinkingLevel": "medium",
-  "showCacheMissNotices": true,
   "subagents": {
     "agentOverrides": {
       "worker": {
@@ -34,12 +33,27 @@
     "showTerminalProgress": true
   },
   "enabledModels": [
-    "openai-codex/gpt-6.1-sol",
+    "openai-codex/gpt-6.2-sol",
     "anthropic/claude-opus-5-5",
-    "openai-codex/gpt-6-astra",
+    "openai-codex/gpt-6.2-astra",
     "anthropic/claude-sonnet-5-5",
     "anthropic/claude-haiku-4-5"
   ],
   "tuiMode": "regular",
-  "deviceId": "35627d3b-21c0-4345-acb5-bf2a68898031"
+  "deviceId": "35627d3b-21c0-4345-acb5-bf2a68898031",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0",
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:@tmustier/pi-usage-extension\",\"scope\":\"user\"}": "0.10.2",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.90.0",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.5.2",
+    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.63.9",
+    "{\"source\":\"npm:@gotgenes/pi-permission-system\",\"scope\":\"user\"}": "44.0.2"
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  }
 }

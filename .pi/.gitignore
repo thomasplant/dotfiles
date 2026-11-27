@@ -6,6 +6,10 @@
 !/agent/keybindings.json
 !/agent/mcp.json
 
+!/agent/prompts/
+/agent/prompts/*
+!/agent/prompts/review-changes.md
+
 !/agent/extensions/
 /agent/extensions/*
 !/agent/extensions/pi-footer/

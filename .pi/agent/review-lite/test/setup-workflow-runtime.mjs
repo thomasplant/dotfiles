@@ -1,72 +1,60 @@
-// Bootstraps a tiny local node_modules of Windows junctions so this test
-// suite can `import()` the REAL installed @quintinshaw/pi-dynamic-workflows
-// runtime (parseWorkflowScript / runWorkflow) plus its peer/dev deps, without
-// copying or modifying anything under the installed node_modules trees.
-//
-// Why junctions: pi-dynamic-workflows's dist/agent.js statically imports
-// @earendil-works/pi-coding-agent, which lives in a *different* installed
-// location (agent/npm/node_modules) than the package itself would look for
-// it. Node's ESM resolver also resolves symlinks to their real path before
-// doing node_modules lookup (unless --preserve-symlinks is set), so a plain
-// symlink silently breaks resolution again. Windows junctions + running node
-// with --preserve-symlinks makes `import()` resolve node_modules relative to
-// the *link* location, which is what lets one cache directory see both
-// installed trees at once.
-//
-// This is test-only infrastructure. It never touches the installed
-// node_modules directories themselves.
-
+// Load the real installed workflow runtime without modifying either package tree.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const CACHE_DIR = join(__dirname, ".rt-linkcache");
-const NODE_MODULES = join(CACHE_DIR, "node_modules");
+const PI_PACKAGE = "@earendil-works/pi-coding-agent";
+const WORKFLOW_ROOT = join(homedir(), ".pi", "agent", "npm", "node_modules", "@quintinshaw", "pi-dynamic-workflows");
 
-const AGENT_HOME = join(homedir(), ".pi", "agent");
-const PI_DYNAMIC_WORKFLOWS = join(AGENT_HOME, "npm", "node_modules", "@quintinshaw", "pi-dynamic-workflows");
-// pi-coding-agent (the CLI host) is installed globally via npm, not under
-// agent/npm/node_modules -- resolve it from the global npm prefix instead of
-// hardcoding a path so this works on any machine.
-const GLOBAL_NPM_ROOT = execFileSync("npm", ["root", "-g"], { shell: true }).toString().trim();
-const PI_CODING_AGENT = join(GLOBAL_NPM_ROOT, "@earendil-works", "pi-coding-agent");
-const ACORN = join(AGENT_HOME, "npm", "node_modules", "acorn");
-const TYPEBOX = join(AGENT_HOME, "npm", "node_modules", "typebox");
-
-const LINKS = [
-  { target: PI_DYNAMIC_WORKFLOWS, link: join(NODE_MODULES, "@quintinshaw", "pi-dynamic-workflows") },
-  { target: PI_CODING_AGENT, link: join(NODE_MODULES, "@earendil-works", "pi-coding-agent") },
-  { target: ACORN, link: join(NODE_MODULES, "acorn") },
-  { target: TYPEBOX, link: join(NODE_MODULES, "typebox") },
-];
-
-function junction(target, link) {
-  if (existsSync(link)) return;
-  mkdirSync(dirname(link), { recursive: true });
-  if (!existsSync(target)) {
-    throw new Error(
-      `Cannot set up workflow test runtime: expected installed path missing: ${target}. ` +
-        `Is @quintinshaw/pi-dynamic-workflows installed via 'pi install'?`,
-    );
+function commandOutput(command, args, options = {}) {
+  try {
+    return execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options }).trim();
+  } catch {
+    return "";
   }
-  execFileSync("powershell.exe", [
-    "-NoProfile",
-    "-Command",
-    `New-Item -ItemType Junction -Path '${link}' -Target '${target}' | Out-Null`,
-  ]);
 }
 
-/** Ensure the junction cache exists; safe to call repeatedly. */
-export function ensureWorkflowRuntimeLinks() {
-  for (const { target, link } of LINKS) junction(target, link);
+function findPiManifest() {
+  const miseBin = commandOutput("mise", ["which", "pi"]);
+  // On Windows npm may be a .cmd shim; pass a fixed shell command, not interpolated arguments.
+  const findGlobalRoot = () => process.platform === "win32"
+    ? commandOutput("npm root -g", [], { shell: true })
+    : commandOutput("npm", ["root", "-g"]);
+  for (const findRoot of [() => miseBin && dirname(dirname(miseBin)), findGlobalRoot]) {
+    const root = findRoot();
+    if (!root) continue;
+    const manifest = join(root, PI_PACKAGE, "package.json");
+    // Resolve symlinks so mise's dependencies are found beside the real package.
+    if (existsSync(manifest)) return realpathSync(manifest);
+  }
+  throw new Error(`Cannot find ${PI_PACKAGE} via 'mise which pi' or 'npm root -g'. Install Pi before running the tests.`);
 }
 
-/** Import the real installed workflow.js (parseWorkflowScript, runWorkflow) through the link cache. */
 export async function importRealWorkflowRuntime() {
-  ensureWorkflowRuntimeLinks();
-  const entry = join(NODE_MODULES, "@quintinshaw", "pi-dynamic-workflows", "dist", "workflow.js");
+  const entry = join(WORKFLOW_ROOT, "dist", "workflow.js");
+  if (!existsSync(entry)) {
+    throw new Error("Cannot find the installed workflow runtime. Run 'pi install npm:@quintinshaw/pi-dynamic-workflows' first.");
+  }
+  const workflowUrl = pathToFileURL(realpathSync(WORKFLOW_ROOT)).href + "/";
+  const piParentUrl = pathToFileURL(findPiManifest()).href;
+
+  // Resolve missing workflow peer dependencies from the installed Pi package.
+  // Limit the fallback to imports from the workflow package in this test process.
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        const isPeer = specifier === PI_PACKAGE || specifier === "typebox" || specifier.startsWith("typebox/");
+        if (error.code !== "ERR_MODULE_NOT_FOUND" || !isPeer || !context.parentURL?.startsWith(workflowUrl)) {
+          throw error;
+        }
+        return nextResolve(specifier, { ...context, parentURL: piParentUrl });
+      }
+    },
+  });
   return import(pathToFileURL(entry).href);
 }

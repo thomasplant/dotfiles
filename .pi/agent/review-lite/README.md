@@ -7,7 +7,7 @@ verify calls + 1 report call). review-lite makes **at most 3 model calls**:
 | --- | --- | --- |
 | `A-correctness` finder | `anthropic/claude-opus-5-5:medium` | always |
 | `B-cross-file` finder | `anthropic/claude-opus-5-5:medium` | always, parallel with A |
-| `verify-batch` (one batched call for all surviving candidates) | `openai-codex/gpt-6-astra:low` | only if ≥1 deduplicated candidate survives capping at 5 |
+| `verify-batch` (one batched call for all surviving candidates) | `openai-codex/gpt-6.2-astra:low` | only if ≥1 deduplicated candidate survives capping at 5 |
 
 No report-writing model call: the final markdown is rendered **deterministically
 in plain JS** from the structured, verified data — nothing is worded by a model
@@ -49,7 +49,12 @@ review the pinned model IDs before using it on another installation.
 
 ## Invocation
 
-review-lite takes `args = { diff: string, diffSource?: string }`. **Collect
+For a quick local review, run `/review-changes` (the user prompt template in
+`../prompts/review-changes.md`). It gathers `git diff HEAD` and passes it to the
+saved workflow. This includes staged and unstaged changes to tracked files,
+not untracked files. Run `/reload` after installing the template.
+
+For direct invocation, review-lite takes `args = { diff: string, diffSource?: string }`. **Collect
 the diff yourself, host-side, before invoking the workflow** — do not spend an
 extra agent call just to fetch a diff Pi could get from a shell command
 directly:
@@ -127,7 +132,7 @@ truncated, or the verifier's output was missing/malformed — those cases return
 
 ## Limitations
 
-- **Diff cap:** inputs over 120,000 characters (`MAX_DIFF_CHARS`) are
+- **Diff cap:** inputs over 600,000 characters (`MAX_DIFF_CHARS`) are
   truncated, not rejected; the omitted tail is never reviewed. This always
   forces `status: 'incomplete'`.
 - **Candidate cap:** at most 5 deduplicated, prioritized (correctness before
@@ -160,19 +165,15 @@ only the leaf subagent runner is replaced with a mock (`options.agent`, the
 package's own supported extension point for exactly this purpose) so no
 network/provider call happens.
 
+With Node.js 24 or later, run this from the `review-lite` directory:
+
 ```
-node --preserve-symlinks --test "$HOME/.pi/agent/review-lite/test/review-lite.test.mjs"
+node --test test/review-lite.test.mjs
 ```
 
-`--preserve-symlinks` is required because the test setup (`test/
-setup-workflow-runtime.mjs`) creates Windows junctions under
-`test/.rt-linkcache/` so the installed package (which lives in
-`agent/npm/node_modules`) can resolve its `@earendil-works/pi-coding-agent`
-peer dependency (installed separately, globally, at the `npm root -g`
-location) — Node resolves symlinked/junctioned paths to their real location
-before doing `node_modules` lookup unless this flag is set. Nothing under any
-installed `node_modules` tree is modified; the junctions are test-local and
-safe to delete (`test/.rt-linkcache/`).
+The test setup finds Pi via `mise which pi`, falling back to `npm root -g`.
+It resolves missing workflow peer dependencies in the test process without
+creating a link cache or modifying installed packages.
 
 Covered scenarios (14 tests, including uncertain-verdict handling): real-parser acceptance, no-diff input, empty
 findings from both finders (clean, exactly 2 calls, verifier skipped), exact

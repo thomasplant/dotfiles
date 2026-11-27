@@ -19,3 +19,4 @@ oh-my-posh = "latest"
 markdownlint-cli2 = "latest"   # nvim-lint's markdownlint-cli2 linter
 "npm:@earendil-works/pi-coding-agent" = "latest"
 tmux = { version = "latest", os = ["linux", "macos"] }
+"npm:@usebruno/cli" = "latest"

@@ -58,6 +58,12 @@
       "~/AppData/Local/Temp/*": "allow"
     },
     "external_directory_read": {
+      "C:/Users/THOMAS~1/AppData/Local/Temp": "allow",
+      "C:/Users/THOMAS~1/AppData/Local/Temp/*": "allow",
+      "c:/development": "allow",
+      "~/.pi": "allow",
+      "~/.pi/workflows": "allow",
+      "~/.pi/workflows/*": "allow",
       "~/.pi/agent": "allow",
       "~/.pi/agent/*": "allow",
       "*/Temp/pi-mcp-output-*": "allow",
@@ -78,6 +84,7 @@
       "npx *": "ask",
       "npx vitest run *": "allow",
       "npx tsc *": "allow",
+      "npx --no-install eslint *": "allow",
       "npm exec *": "ask",
       "pnpm dlx *": "ask",
       "yarn dlx *": "ask",

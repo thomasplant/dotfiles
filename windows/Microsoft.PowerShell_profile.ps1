@@ -204,12 +204,26 @@ Register-ArgumentCompleter -Native -CommandName dotnet -ScriptBlock {
 function Initialize-Prompt {
     $config = Join-Path $HOME '.config\oh-my-posh\gruvbox-lean.omp.json'
     $shim   = Join-Path $HOME '.config\oh-my-posh\init-shim.ps1'
+    $stamp  = "$shim.executable"
+
+    # Get-Command does not launch the executable. Mise's shim stays at the same
+    # path across upgrades, so also track changes to its version directory.
+    # Several PATH entries can match (e.g. mise install dir + shims); use the one PowerShell would run.
+    $command = Get-Command oh-my-posh -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $executable = Get-Item -LiteralPath $command.Source
+    $identity = "$($executable.FullName)|$($executable.LastWriteTimeUtc.Ticks)|$($executable.Length)"
+    $miseShimsPath = Join-Path $env:LOCALAPPDATA 'mise\shims'
+    if ($executable.DirectoryName -eq $miseShimsPath) {
+        $installs = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'mise\installs\oh-my-posh') -ErrorAction Stop
+        $identity += "|$($installs.LastWriteTimeUtc.Ticks)"
+    }
+    $cachedIdentity = if (Test-Path -LiteralPath $stamp) { (Get-Content -LiteralPath $stamp -Raw).Trim() } else { $null }
 
     $line = if (Test-Path $shim) { (Get-Content $shim -Raw).Trim() } else { $null }
 
-    # Stale if: no cache, config edited since, or the hashed init it points at is
-    # gone (which is what happens after an oh-my-posh upgrade).
-    $stale = -not $line
+    # Stale if: no cache, executable/install changed, config edited since, or
+    # the hashed init script is gone. An upgrade can leave the old script behind.
+    $stale = -not $line -or $cachedIdentity -ne $identity
     # $config is a symlink into ~/dotfiles; compare the target's timestamp, not the link's.
     $configItem = Get-Item $config
     if ($configItem.LinkTarget) { $configItem = Get-Item $configItem.ResolvedTarget }
@@ -217,8 +231,12 @@ function Initialize-Prompt {
     if (-not $stale) { $stale = -not ($line -match "&\s*'([^']+\.ps1)'" -and (Test-Path $Matches[1])) }
 
     if ($stale) {
-        $line = (oh-my-posh init pwsh --config $config | Out-String).Trim()
+        $line = (& $executable.FullName init pwsh --config $config | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $line) {
+            throw 'Oh My Posh initialization failed; the prompt cache was not updated.'
+        }
         $line | Set-Content $shim -Encoding utf8
+        $identity | Set-Content -LiteralPath $stamp -Encoding utf8
     }
 
     ($line -replace '(?<=POSH_SESSION_ID = ")[0-9a-fA-F-]{36}', [guid]::NewGuid().ToString()) |
