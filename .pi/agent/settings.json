@@ -34,10 +34,9 @@
   },
   "enabledModels": [
     "openai-codex/gpt-6.2-sol",
-    "anthropic/claude-opus-5-5",
     "openai-codex/gpt-6.2-astra",
-    "anthropic/claude-sonnet-5-5",
-    "anthropic/claude-haiku-4-5"
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-sonnet-5-5"
   ],
   "tuiMode": "regular",
   "deviceId": "35627d3b-21c0-4345-acb5-bf2a68898031",
